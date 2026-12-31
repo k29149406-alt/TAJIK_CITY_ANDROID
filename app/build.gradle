@@ -1,11 +1,8 @@
-plugins {
-    id 'com.android.application'
-}
+plugins { id 'com.android.application' }
 
 android {
-    namespace 'tj.tajikcity.game'
+    namespace 'tj.tajikcity'
     compileSdk 35
-
     defaultConfig {
         applicationId 'tj.tajikcity.game'
         minSdk 23
