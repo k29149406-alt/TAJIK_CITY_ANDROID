@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="tg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820">
+<title>TAJIK CITY — Demo 0.1</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,Arial}
+#game{display:block;width:100vw;height:100vh;touch-action:none}
+.hud{position:fixed;z-index:3;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.pill{background:#071018d9;border:1px solid #ffffff2b;border-radius:13px;padding:8px 12px;font-weight:700;box-shadow:0 4px 16px #0005}
+#speed{font-size:20px;color:#8ef0ff}#help{font-size:11px;opacity:.85}
+.controls{position:fixed;z-index:4;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:none}
+.group{display:flex;gap:10px;pointer-events:auto}.ctl{width:66px;height:66px;border-radius:50%;border:1px solid #ffffff55;background:#101b2bd9;color:white;font-size:23px;font-weight:800;box-shadow:0 5px 15px #0008;touch-action:none}
+.ctl:active,.ctl.on{background:#167a9b}.pedals{display:flex;gap:10px}.pedals .ctl{width:62px;height:78px;border-radius:18px;font-size:16px}.gas{background:#087a4cdb}.brake{background:#9d2736db}
+#menu{position:fixed;inset:0;z-index:8;background:linear-gradient(#06101bd9,#07131ff2);display:flex;align-items:center;justify-content:center;padding:22px}
+.panel{width:min(440px,100%);background:#142435;border:1px solid #ffffff2a;border-radius:22px;padding:24px;text-align:center;box-shadow:0 18px 60px #0009}
+h1{margin:0 0 6px;font-size:30px;letter-spacing:1px}p{color:#c5d5e2;line-height:1.5}.start{border:0;border-radius:14px;background:#00a6c7;color:white;font-size:18px;font-weight:800;padding:14px 24px;width:100%;margin-top:12px}
+.small{font-size:12px;opacity:.7}
+#toast{position:fixed;z-index:5;top:70px;left:50%;transform:translateX(-50%);background:#061018dd;border-radius:12px;padding:8px 13px;display:none}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><div class="pill">🇹🇯 TAJIK CITY <span class="small">DEMO 0.1</span></div><div class="pill" id="speed">0 км/соат</div><div class="pill" id="help">WASD / ◀ ▶</div></div>
+<div id="toast"></div>
+<div class="controls">
+ <div class="group"><button class="ctl" data-key="left">◀</button><button class="ctl" data-key="right">▶</button></div>
+ <div class="pedals"><button class="ctl brake" data-key="brake">ТОРМ</button><button class="ctl gas" data-key="gas">ГАЗ</button></div>
+</div>
+<div id="menu"><div class="panel"><h1>🇹🇯 TAJIK CITY</h1><div class="small">ШАҲРИ МО — БОЗИИ МО</div><p>Нусхаи аввалини бозии мошинронӣ. Дар шаҳр ҳаракат кун, гардиш кун ва суръатро идора намо.</p><p class="small">Идоракунӣ: тугмаҳои экран ё WASD / тирчаҳо. Барои беҳтар кор кардан телефонро паҳлӯ гардон.</p><button class="start" id="start">▶ ОҒОЗИ БОЗӢ</button><p class="small">Версияи санҷишӣ · офлайн · як файл</p></div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d'),speedEl=document.getElementById('speed');
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const keys={left:false,right:false,gas:false,brake:false};
+let x=0,y=0,angle=0,v=0,started=false,dist=0,last=performance.now(),traffic=[];
+const roads=[];
+for(let i=-12;i<=12;i++){roads.push(i*360)}
+for(let i=0;i<20;i++)traffic.push({x:(Math.random()-.5)*6000,y:(Math.random()-.5)*6000,a:Math.random()*Math.PI*2,col:['#e4b44d','#5ba4d8','#e7e7e7','#d75b55'][i%4]});
+function roadAt(n){return Math.round(n/360)*360}
+function drawCar(sx,sy,a,col='#e3343d',scale=1){
+ ctx.save();ctx.translate(sx,sy);ctx.rotate(a);ctx.scale(scale,scale);
+ ctx.fillStyle='#0007';ctx.fillRect(-15,-27,34,58);
+ ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(-17,-30,34,60,8);ctx.fill();
+ ctx.fillStyle='#8ed8e8';ctx.beginPath();ctx.roundRect(-12,-18,24,18,4);ctx.fill();
+ ctx.fillStyle='#183348';ctx.fillRect(-12,7,24,12);
+ ctx.fillStyle='#fff4c8';ctx.fillRect(-13,-28,7,4);ctx.fillRect(6,-28,7,4);
+ ctx.fillStyle='#ff6b57';ctx.fillRect(-13,26,7,4);ctx.fillRect(6,26,7,4);
+ ctx.restore();
+}
+function worldToScreen(wx,wy){return [W/2+(wx-x),H/2+(wy-y)]}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#6d9666';ctx.fillRect(0,0,W,H);
+ // blocks and city buildings
+ const minX=x-W/2-500,maxX=x+W/2+500,minY=y-H/2-500,maxY=y+H/2+500;
+ let gx=Math.floor(minX/360)*360,gy=Math.floor(minY/360)*360;
+ for(let bx=gx;bx<maxX;bx+=360)for(let by=gy;by<maxY;by+=360){
+   let [sx,sy]=worldToScreen(bx+180,by+180);
+   ctx.fillStyle='#80966e';ctx.fillRect(sx-150,sy-150,300,300);
+   for(let r=0;r<3;r++)for(let q=0;q<3;q++){
+    let px=sx-125+q*88,py=sy-125+r*88;
+    ctx.fillStyle=['#c7b99a','#d2c8b4','#aeb8b0','#c8aa91'][(Math.abs(bx+by+r+q)%4)];
+    ctx.fillRect(px,py,64,62);
+    ctx.fillStyle='#718b9a';for(let k=0;k<3;k++)ctx.fillRect(px+8+k*17,py+10,9,10);
+    ctx.fillStyle='#586a58';ctx.fillRect(px+25,py+40,14,22);
+   }
+ }
+ // roads
+ ctx.fillStyle='#343a40';
+ for(let bx=gx;bx<maxX;bx+=360){let [sx]=worldToScreen(bx,0);ctx.fillRect(sx-30,0,60,H)}
+ for(let by=gy;by<maxY;by+=360){let [,sy]=worldToScreen(0,by);ctx.fillRect(0,sy-30,W,60)}
+ ctx.strokeStyle='#d9d2a4';ctx.lineWidth=2;ctx.setLineDash([18,18]);
+ for(let bx=gx;bx<maxX;bx+=360){let [sx]=worldToScreen(bx,0);ctx.beginPath();ctx.moveTo(sx,H);ctx.lineTo(sx,0);ctx.stroke()}
+ for(let by=gy;by<maxY;by+=360){let [,sy]=worldToScreen(0,by);ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(W,sy);ctx.stroke()}
+ ctx.setLineDash([]);
+ // landmarks
+ ctx.font='bold 15px system-ui';ctx.fillStyle='#fff';ctx.textAlign='center';
+ for(const p of [{x:0,y:0,t:'ДУШАНБЕ'},{x:1080,y:-720,t:'ХУҶАНД'},{x:-1080,y:1080,t:'БОХТАР'}]){
+ let [sx,sy]=worldToScreen(p.x,p.y);if(sx>-100&&sx<W+100&&sy>-50&&sy<H+50){ctx.fillStyle='#14202ddd';ctx.fillText(p.t,sx,sy);}}
+ // traffic
+ for(const t of traffic){let [sx,sy]=worldToScreen(t.x,t.y);if(sx>-80&&sx<W+80&&sy>-80&&sy<H+80)drawCar(sx,sy,t.a,t.col,.72)}
+ // player car
+ drawCar(W/2,H/2,angle);
+ // vignette
+ const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.25,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,'#0000');g.addColorStop(1,'#06101866');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+}
+function frame(now){let dt=Math.min((now-last)/1000,.04);last=now;
+ if(started){
+  if(keys.gas)v=Math.min(220,v+105*dt);else v*=Math.pow(.985,dt*60);
+  if(keys.brake)v=Math.max(-45,v-220*dt);
+  if(keys.left)angle-=dt*(.8+Math.abs(v)/100);
+  if(keys.right)angle+=dt*(.8+Math.abs(v)/100);
+  x+=Math.sin(angle)*v*dt*1.35;y-=Math.cos(angle)*v*dt*1.35;dist+=Math.abs(v)*dt/3600;
+  speedEl.textContent=Math.round(Math.abs(v))+' км/соат';
+ }
+ draw();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+function start(){started=true;document.getElementById('menu').style.display='none';toast('Бозӣ оғоз шуд!')}
+document.getElementById('start').onclick=start;
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',1700)}
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ const down=e=>{e.preventDefault();keys[k]=true;b.classList.add('on')};
+ const up=e=>{e.preventDefault();keys[k]=false;b.classList.remove('on')};
+ b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',up);
+});
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')keys.left=true;if(k==='arrowright'||k==='d')keys.right=true;if(k==='arrowup'||k==='w')keys.gas=true;if(k==='arrowdown'||k==='s')keys.brake=true;if(k==='enter'&&!started)start()});
+addEventListener('keyup',e=>{let k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')keys.left=false;if(k==='arrowright'||k==='d')keys.right=false;if(k==='arrowup'||k==='w')keys.gas=false;if(k==='arrowdown'||k==='s')keys.brake=false});
+})();
+</script>
+</body></html>
